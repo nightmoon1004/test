@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>한반도 8도 방언 체험 웹앱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-hanji: #f7f4ed;
+      --card-bg: #fffdf9;
+      --ink: #24303c;
+      --accent: #2c5282;
+      --accent-soft: #e6eef7;
+      --celadon: #5c8a8a;
+    }
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: var(--bg-hanji);
+      background-image: radial-gradient(#dfd8c8 0.65px, transparent 0.65px);
+      background-size: 18px 18px;
+      color: var(--ink);
+    }
+
+    .font-serif-kr {
+      font-family: 'Noto Serif KR', serif;
+    }
+
+    /* 지도 구역 인터랙션: 마우스 호버 시 입체적으로 돌출되는 효과 */
+    .region-group {
+      cursor: pointer;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .region-group path {
+      transition: fill 0.25s ease, stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .region-group text {
+      pointer-events: none;
+      user-select: none;
+      transition: fill 0.25s ease, font-size 0.25s ease, font-weight 0.25s ease;
+    }
+
+    .region-group:hover {
+      transform: translateY(-8px) scale(1.045);
+      filter: drop-shadow(0 12px 14px rgba(30, 41, 59, 0.28));
+    }
+
+    .region-group:hover path {
+      fill: #fff3b0;
+      stroke: #1e293b;
+      stroke-width: 2.2;
+    }
+
+    .region-group.active {
+      transform: translateY(-5px) scale(1.025);
+      filter: drop-shadow(0 8px 12px rgba(44, 82, 130, 0.25));
+    }
+
+    .region-group.active path {
+      fill: #fde68a !important;
+      stroke: #2c5282 !important;
+      stroke-width: 2.6 !important;
+    }
+
+    .region-group.active text.region-label {
+      fill: #1e3a5f !important;
+      font-weight: 800 !important;
+    }
+
+    /* 부드러운 화면 전환 애니메이션 */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-panel {
+      animation: fadeSlideUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.96); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- 상단 헤더 -->
+  <header class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-4">
+    <div class="bg-[#fffdf9] border border-stone-200/90 rounded-3xl shadow-sm px-5 py-4 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div>
+        <span class="inline-block text-[11px] font-semibold tracking-wider uppercase text-[#2c5282] bg-[#e6eef7] px-2.5 py-0.5 rounded-full mb-1">
+          팔도강산 인터랙티브 방언 체험
+        </span>
+        <h1 class="font-serif-kr text-xl sm:text-2xl font-bold text-slate-800">
+          한반도 8도 사투리 여행
+        </h1>
+      </div>
+      <p class="text-xs sm:text-sm text-stone-500">
+        지도에서 원하는 도(道)를 눌러 표준어와 차이, 유래, 퀴즈를 체험해 보세요.
+      </p>
+    </div>
+  </header>
+
+  <!-- 메인 2단 레이아웃 -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pb-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- 좌측: 한반도 8도 지도 패널 -->
+      <section class="lg:col-span-5 bg-[#fffdf9] rounded-3xl border border-stone-200/90 shadow-sm p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <h2 class="text-sm font-bold text-slate-700">팔도강산 지도</h2>
+          <span class="text-[11px] text-stone-400">마우스를 올려보세요</span>
+        </div>
+        <div class="relative w-full aspect-[628/1024] bg-[#dcf7ff] rounded-2xl border border-stone-200/80 flex items-center justify-center overflow-hidden shadow-inner">
+          <!-- 올려주신 이미지 비율(628x1024)에 맞춘 한반도 8도 + 제주도 SVG 지도 (지방 이름만 표시) -->
+          <svg id="koreaMap" viewBox="0 0 628 1024" class="w-full h-full" aria-label="한반도 8도 인터랙티브 지도">
+            <!-- 주변 육지 (이미지처럼 연회색 배경) -->
+            <path d="M0,0 L460,0 L452,32 L428,68 L416,104 L412,132 L386,154 L366,182 L328,214 L276,226 L216,256 L186,282 L154,306 L126,336 L104,352 L68,368 L28,390 L0,418 Z"
+                  fill="#d1d5db" stroke="#475569" stroke-width="1.2" pointer-events="none" />
+            <path d="M460,0 L628,0 L628,118 L586,124 L546,112 L524,90 L504,60 L488,30 Z"
+                  fill="#d1d5db" stroke="#475569" stroke-width="1.2" pointer-events="none" />
+            <path d="M628,890 L600,906 L572,934 L548,966 L516,996 L486,1024 L628,1024 Z"
+                  fill="#d1d5db" stroke="#475569" stroke-width="1.2" pointer-events="none" />
+            <path d="M428,864 C422,876 416,892 414,912 C412,922 422,920 426,906 C430,892 434,874 428,864 Z"
+                  fill="#d1d5db" stroke="#475569" stroke-width="1.2" pointer-events="none" />
+
+            <!-- 울릉도 (장식) -->
+            <ellipse cx="556" cy="544" rx="7" ry="5" fill="#fefcd1" stroke="#475569" stroke-width="1.2" pointer-events="none" />
+
+            <!-- 함경도 -->
+            <g class="region-group" data-region="hamgyeong" tabindex="0" role="button" aria-label="함경도 선택">
+              <path d="M452,18 L466,24 L478,52 L502,68 L484,88 L462,118 L442,148 L434,174 L444,198 L436,226 L402,250 L368,284 L328,314 L298,334 L276,356 L264,378 L254,394 L236,386 L222,366 L216,342 L226,318 L236,296 L220,276 L212,248 L216,222 L212,196 L228,176 L254,158 L272,142 L292,134 L318,128 L338,118 L352,96 L382,82 L414,68 L436,42 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="348" y="218" font-size="23" font-weight="700" fill="#1e293b" text-anchor="middle">함경도</text>
+            </g>
+
+            <!-- 평안도 -->
+            <g class="region-group" data-region="pyeongan" tabindex="0" role="button" aria-label="평안도 선택">
+              <path d="M272,142 L254,158 L228,176 L212,196 L216,222 L212,248 L220,276 L236,296 L226,318 L216,342 L222,366 L202,380 L176,386 L146,382 L120,374 L98,368 L90,350 L74,336 L44,330 L14,322 L26,298 L48,268 L84,242 L118,224 L154,202 L182,172 L206,142 L224,132 L248,136 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="150" y="294" font-size="23" font-weight="700" fill="#1e293b" text-anchor="middle">평안도</text>
+            </g>
+
+            <!-- 황해도 -->
+            <g class="region-group" data-region="hwanghae" tabindex="0" role="button" aria-label="황해도 선택">
+              <path d="M98,368 L120,374 L146,382 L176,386 L202,380 L222,366 L236,386 L232,412 L218,434 L194,452 L174,474 L148,478 L120,478 L96,472 L76,466 L58,452 L56,432 L68,412 L78,392 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="148" y="438" font-size="22" font-weight="700" fill="#1e293b" text-anchor="middle">황해도</text>
+            </g>
+
+            <!-- 강원도 -->
+            <g class="region-group" data-region="gangwon" tabindex="0" role="button" aria-label="강원도 선택">
+              <path d="M236,386 L254,394 L276,398 L296,418 L314,446 L336,482 L362,520 L388,554 L412,584 L402,606 L372,616 L342,618 L312,606 L286,584 L268,558 L254,524 L236,496 L218,474 L218,434 L232,412 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="306" y="518" font-size="22" font-weight="700" fill="#1e293b" text-anchor="middle">강원도</text>
+            </g>
+
+            <!-- 경기도 -->
+            <g class="region-group active" data-region="gyeonggi" tabindex="0" role="button" aria-label="경기도 선택">
+              <path d="M174,474 L194,452 L218,434 L218,474 L236,496 L254,524 L268,558 L286,584 L274,606 L252,618 L224,616 L196,608 L178,588 L166,558 L164,524 L172,498 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="218" y="544" font-size="21" font-weight="700" fill="#1e293b" text-anchor="middle">경기도</text>
+            </g>
+
+            <!-- 충청도 -->
+            <g class="region-group" data-region="chungcheong" tabindex="0" role="button" aria-label="충청도 선택">
+              <path d="M178,588 L196,608 L224,616 L252,618 L274,606 L286,584 L312,606 L342,618 L340,636 L326,658 L302,684 L286,708 L254,716 L220,714 L188,706 L168,690 L152,664 L144,634 L156,610 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="242" y="666" font-size="22" font-weight="700" fill="#1e293b" text-anchor="middle">충청도</text>
+            </g>
+
+            <!-- 경상도 -->
+            <g class="region-group" data-region="gyeongsang" tabindex="0" role="button" aria-label="경상도 선택">
+              <path d="M342,618 L372,616 L402,606 L412,584 L424,618 L434,664 L442,716 L432,764 L412,806 L382,824 L344,832 L308,828 L294,796 L288,754 L286,708 L302,684 L326,658 L340,636 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="364" y="732" font-size="23" font-weight="700" fill="#1e293b" text-anchor="middle">경상도</text>
+            </g>
+
+            <!-- 전라도 -->
+            <g class="region-group" data-region="jeolla" tabindex="0" role="button" aria-label="전라도 선택">
+              <path d="M188,706 L220,714 L254,716 L286,708 L288,754 L294,796 L308,828 L284,852 L248,864 L208,868 L178,856 L168,824 L172,786 L176,748 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="234" y="794" font-size="22" font-weight="700" fill="#1e293b" text-anchor="middle">전라도</text>
+            </g>
+
+            <!-- 제주도 -->
+            <g class="region-group" data-region="jeju" tabindex="0" role="button" aria-label="제주도 선택">
+              <path d="M152,980 C152,962 178,948 202,952 C218,954 226,966 220,982 C214,994 188,1000 166,996 C154,994 152,986 152,980 Z"
+                    fill="#fefcd1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+              <text class="region-label" x="186" y="980" font-size="15" font-weight="700" fill="#1e293b" text-anchor="middle">제주도</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 빠른 지역 선택 버튼 (모바일 접근성 강화) -->
+        <div class="mt-4 flex flex-wrap gap-1.5 justify-center" id="quickButtons"></div>
+      </section>
+
+      <!-- 우측: 상세 정보 및 퀴즈 패널 -->
+      <section class="lg:col-span-7 bg-[#fffdf9] rounded-3xl border border-stone-200/90 shadow-sm p-5 sm:p-7">
+        <div id="regionHeader" class="border-b border-stone-200/80 pb-4 mb-5">
+          <div class="flex flex-wrap items-center gap-2 mb-1.5">
+            <span id="regionBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#e6eef7] text-[#2c5282]">중부 방언</span>
+            <span class="text-xs text-stone-400">국립국어원 방언 자료 반영</span>
+          </div>
+          <h2 id="regionTitle" class="font-serif-kr text-2xl sm:text-3xl font-bold text-slate-800">경기도 방언</h2>
+          <p id="regionDesc" class="text-sm text-stone-600 mt-1.5 leading-relaxed"></p>
+        </div>
+
+        <!-- 탭 메뉴 -->
+        <div class="flex gap-2 p-1 bg-stone-100 rounded-2xl mb-6" role="tablist">
+          <button type="button" data-tab="compare" class="tab-btn flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 bg-white text-[#2c5282] shadow-sm">
+            표준어와 차이 (5)
+          </button>
+          <button type="button" data-tab="origin" class="tab-btn flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 text-stone-500 hover:text-stone-800">
+            재미있는 유래
+          </button>
+          <button type="button" data-tab="quiz" class="tab-btn flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 text-stone-500 hover:text-stone-800">
+            사투리 퀴즈 (3)
+          </button>
+        </div>
+
+        <!-- 탭 1: 표준어 vs 방언 비교 -->
+        <div id="panel-compare" class="tab-panel animate-panel space-y-3"></div>
+
+        <!-- 탭 2: 재미있는 유래 -->
+        <div id="panel-origin" class="tab-panel hidden animate-panel"></div>
+
+        <!-- 탭 3: 사투리 퀴즈 -->
+        <div id="panel-quiz" class="tab-panel hidden animate-panel">
+          <div class="bg-stone-50/90 border border-stone-200/80 rounded-2xl p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <span id="quizProgress" class="text-xs font-bold text-[#2c5282] bg-[#e6eef7] px-3 py-1 rounded-full">
+                문제 1 / 3
+              </span>
+              <span id="quizScoreBadge" class="text-xs font-medium text-stone-500">
+                현재 점수: 0점
+              </span>
+            </div>
+
+            <h3 id="quizQuestion" class="text-base sm:text-lg font-bold text-slate-800 mb-5 leading-snug"></h3>
+
+            <div id="quizOptions" class="grid grid-cols-1 gap-2.5"></div>
+
+            <!-- 정답/오답 피드백 -->
+            <div id="quizFeedback" class="hidden mt-4 p-4 rounded-xl text-sm leading-relaxed"></div>
+
+            <!-- 하단 네비게이션 버튼 -->
+            <div class="mt-6 flex items-center justify-between gap-3 pt-4 border-t border-stone-200/80">
+              <button type="button" id="btnPrevQuiz" class="px-4 py-2 rounded-xl text-sm font-medium border border-stone-300 text-stone-700 hover:bg-stone-100 transition disabled:opacity-40 disabled:cursor-not-allowed">
+                이전 문제
+              </button>
+              <button type="button" id="btnResetQuiz" class="px-3 py-2 rounded-xl text-xs font-medium text-stone-500 hover:text-stone-800 transition">
+                다시 풀기
+              </button>
+              <button type="button" id="btnNextQuiz" class="px-4 py-2 rounded-xl text-sm font-semibold bg-[#2c5282] text-white hover:bg-[#1e3a5f] transition disabled:opacity-40 disabled:cursor-not-allowed">
+                다음 문제
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 text-center text-xs text-stone-400">
+    한반도 8도 방언 체험 웹앱 · 반응형 단일 HTML 에디션
+  </footer>
+
+  <script>
+    // 한반도 8도(+제주) 방언 데이터 (국립국어원 등재 방언 5개 + 유래 + 퀴즈 3문제)
+    const dialectData = {
+      gyeonggi: {
+        name: "경기도",
+        badge: "중부 방언",
+        desc: "서울말(표준어)의 기반이 되는 지역이지만, 경기 외곽과 접경 지역을 중심으로 고유한 구어체와 정겨운 어휘가 남아 있습니다.",
+        words: [
+          { standard: "겨우 / 간신히", dialect: "하마터면 / 가깝스로", meaning: "아주 어렵게 가까스로 해냄을 뜻하는 표현입니다." },
+          { standard: "부추", dialect: "정구지 / 분초", meaning: "경기 남부 등 일부 지역에서 부추를 부르는 말입니다." },
+          { standard: "옥수수", dialect: "강냉이", meaning: "표준어와 함께 널리 쓰이는 대표적인 구어 표현입니다." },
+          { standard: "아기 / 아이", dialect: "애기 / 얼라", meaning: "어린아이를 친근하게 부를 때 쓰는 말입니다." },
+          { standard: "그저께", dialect: "그끄제", meaning: "어제의 바로 전날을 뜻하는 경기·중부권 방언입니다." }
+        ],
+        origin: {
+          title: "표준어의 고향, 그러나 숨은 보물 같은 어휘들",
+          content: "1936년 조선어학회가 표준어를 정할 때 '교양 있는 사람들이 두루 쓰는 현대 서울말'을 기준으로 삼았기 때문에 경기도 방언은 표준어와 가장 비슷합니다. 하지만 파주·연천 같은 경기 북부는 황해도·강원도와, 안성·평택 같은 경기 남부는 충청도와 맞닿아 있어 경계 지역마다 독특한 말투와 어휘가 공존하는 것이 큰 매력입니다."
+        },
+        quizzes: [
+          { q: "경기도에서 '그저께'를 뜻하는 방언으로 알맞은 것은?", options: ["그끄제", "모레", "아까", "저녁때"], answer: 0, exp: "'그끄제'는 어제의 바로 전날인 '그저께'를 이르는 말입니다." },
+          { q: "경기도 일부 지역에서 어린아이를 친근하게 부르는 말은?", options: ["얼라", "가시나", "머스마", "아지"], answer: 0, exp: "'얼라'는 어린아이를 친근하게 부르는 중부권 방언입니다." },
+          { q: "경기도에서 '가까스로 / 겨우'를 뜻하는 표현은?", options: ["하마터면", "가깝스로", "단디", "허벌나게"], answer: 1, exp: "'가깝스로'는 표준어 '가까스로'에 대응하는 구어형 방언입니다." }
+        ]
+      },
+      gangwon: {
+        name: "강원도",
+        badge: "영동·영서 방언",
+        desc: "태백산맥을 기준으로 영서와 영동이 나뉘며, 소박하고 구수한 '~래요', '~드래요' 어미가 특징입니다.",
+        words: [
+          { standard: "감자", dialect: "감재", meaning: "강원도의 대표적인 구황작물 감자를 뜻합니다." },
+          { standard: "그렇다 / 그래요", dialect: "그드래요 / 그렇드래요", meaning: "남에게 들은 말이나 사실을 전할 때 쓰는 정겨운 어미입니다." },
+          { standard: "옥수수", dialect: "옥수시 / 강냉이", meaning: "강원도 산간 지역에서 즐겨 먹는 옥수수를 가리킵니다." },
+          { standard: "고구마", dialect: "감재 / 고구매", meaning: "지역에 따라 감자와 구분해 부르거나 함께 쓰이기도 합니다." },
+          { standard: "어서 오세요", dialect: "어서 오시래요", meaning: "상대를 반갑게 맞으며 건네는 부드러운 인사말입니다." }
+        ],
+        origin: {
+          title: "태백산맥이 만든 두 가지 목소리",
+          content: "강원도는 높은 태백산맥이 가운데를 가로지르기 때문에 산맥 서쪽(영서)은 경기도·충청도와, 동쪽(영동)은 함경도·경상도와 언어적 교류가 많았습니다. 특히 '~드래요'라는 표현은 과거의 경험을 부드럽게 전달하는 어미로, 강원도 사람들의 순박하고 따뜻한 정서를 잘 보여줍니다."
+        },
+        quizzes: [
+          { q: "강원도 방언에서 '감자'를 뜻하는 말은?", options: ["감재", "지실", "고구매", "마늘"], answer: 0, exp: "강원도에서는 감자를 '감재'라고 부르며, '감재바우' 같은 지명에도 남아 있습니다." },
+          { q: "강원도 특유의 정겨운 종결 어미로 가장 잘 알려진 것은?", options: ["~드래요", "~하셔유", "~예", "~마씸"], answer: 0, exp: "'~드래요'는 강원도 방언을 대표하는 부드러운 종결 어미입니다." },
+          { q: "강원도에서 '옥수수'를 부르는 방언은?", options: ["옥수시", "정구지", "지실", "호박"], answer: 0, exp: "강원도에서는 '옥수수'를 '옥수시' 또는 '강냉이'라고 부릅니다." }
+        ]
+      },
+      chungcheong: {
+        name: "충청도",
+        badge: "충청 방언",
+        desc: "말의 속도가 느긋하고 끝을 길게 빼는 '~유', '~셔유' 어미가 특징이며, 은근한 해학과 여유가 담겨 있습니다.",
+        words: [
+          { standard: "그러세요 / 그래요", dialect: "그려유 / 그랴유", meaning: "상대의 말에 부드럽게 맞장구칠 때 씁니다." },
+          { standard: "왜 그래요?", dialect: "왜 그랴유?", meaning: "놀라거나 궁금할 때 느긋하게 묻는 표현입니다." },
+          { standard: "어서 오세요", dialect: "어서 오셔유", meaning: "손님을 반길 때 쓰는 정겨운 인사말입니다." },
+          { standard: "부추", dialect: "솔", meaning: "충청도 일부 지역에서 부추를 이르는 말입니다." },
+          { standard: "개구리", dialect: "개고리 / 개구락지", meaning: "개구리를 친근하게 부르는 충청권 방언입니다." }
+        ],
+        origin: {
+          title: "느림의 미학 속에 숨은 촌철살인 유머",
+          content: "충청도 말은 급하게 직설적으로 말하기보다 한 번 돌려 말하거나 짧게 핵심만 찌르는 해학이 뛰어납니다. 어미 '~요' 대신 '~유'를 쓰는 것은 모음 조화와 구어적 이완 현상이 자연스럽게 자리 잡은 결과로, 듣는 사람의 마음을 편안하게 풀어주는 매력이 있습니다."
+        },
+        quizzes: [
+          { q: "충청도에서 '그래요 / 그러세요'를 부드럽게 이르는 말은?", options: ["그려유", "맞다카이", "거시기", "혼저옵서예"], answer: 0, exp: "'그려유'는 충청도 특유의 여유로운 맞장구 표현입니다." },
+          { q: "충청도 일부 지역에서 '부추'를 뜻하는 방언은?", options: ["솔", "감재", "지실", "정구지"], answer: 0, exp: "충청도에서는 부추를 '솔'이라고 부르는 지역이 많습니다." },
+          { q: "충청도에서 '개구리'를 친근하게 부르는 말은?", options: ["개구락지", "멍게", "가재", "다슬기"], answer: 0, exp: "'개구락지'는 개구리를 정겹게 부르는 충청권 방언입니다." }
+        ]
+      },
+      gyeongsang: {
+        name: "경상도",
+        badge: "동남 방언",
+        desc: "높낮이(성조)가 뚜렷해 짧은 말로도 의미를 정확하게 구분하며, 화끈하고 정이 넘치는 억양이 매력입니다.",
+        words: [
+          { standard: "부추", dialect: "정구지", meaning: "경상도에서 부추를 가장 널리 부르는 말입니다." },
+          { standard: "잘 / 단단히", dialect: "단디", meaning: "실수 없이 야무지게 챙기라는 뜻입니다." },
+          { standard: "어지럽다 / 지저분하다", dialect: "시끄럽다 / 너절하다", meaning: "상황에 따라 어수선하고 정신없다는 뜻으로 쓰입니다." },
+          { standard: "어떻습니까?", dialect: "어떻능교?", meaning: "경북 등지에서 정중하게 안부를 물을 때 씁니다." },
+          { standard: "매우 / 아주", dialect: "억수로", meaning: "정도가 매우 심함을 강조하는 부사입니다." }
+        ],
+        origin: {
+          title: "중세 국어의 성조를 간직한 살아있는 역사",
+          content: "경상도 방언은 훈민정음 창제 당시 중세 국어에 있던 '성조(말의 높낮이)'의 흔적을 가장 잘 보존하고 있는 방언입니다. 예를 들어 '가(2)'와 '가(이)'를 억양의 높낮이만으로 구분하는 등, 단순한 사투리가 아니라 우리말의 역사를 고스란히 품은 소중한 언어 유산입니다."
+        },
+        quizzes: [
+          { q: "경상도에서 '실수 없이 단단히, 야무지게'를 뜻하는 말은?", options: ["단디", "허벌나게", "하마터면", "혼저"], answer: 0, exp: "'단디'는 '단단히'가 변한 말로 야무지게 챙기라는 뜻입니다." },
+          { q: "경상도에서 '매우 / 아주'를 강조할 때 쓰는 말은?", options: ["억수로", "폭싹", "그려유", "드래요"], answer: 0, exp: "'억수로'는 정도가 아주 크다는 뜻의 경상도 대표 부사입니다." },
+          { q: "경상도에서 '부추'를 부르는 가장 대표적인 방언은?", options: ["정구지", "솔", "감재", "지실"], answer: 0, exp: "경상도에서는 부추를 '정구지'라고 부릅니다." }
+        ]
+      },
+      jeolla: {
+        name: "전라도",
+        badge: "서남 방언",
+        desc: "풍부한 감탄사와 맛깔나는 부사어가 발달해 있으며, '~잉', '~부렀어' 같은 표현에서 따뜻한 인정이 느껴집니다.",
+        words: [
+          { standard: "매우 / 엄청나게", dialect: "허벌나게", meaning: "양이나 정도가 매우 많음을 실감 나게 표현합니다." },
+          { standard: "그것 / 이름이 잘 안 떠오르는 것", dialect: "거시기", meaning: "상황에 따라 온갖 명사와 동사를 대신하는 만능 표현입니다." },
+          { standard: "배고프다 / 시장하다", dialect: "출출허다", meaning: "배가 고파서 무언가 먹고 싶을 때 씁니다." },
+          { standard: "부추", dialect: "솔 / 정구지", meaning: "전남·전북 지역에서 부추를 가리키는 말입니다." },
+          { standard: "정말 / 진짜", dialect: "참말로", meaning: "상대의 말에 깊이 공감하거나 강조할 때 씁니다." }
+        ],
+        origin: {
+          title: "너른 평야와 풍류가 빚어낸 맛깔나는 입담",
+          content: "곡창 지대인 호남 평야를 배경으로 판소리와 가락이 발달한 전라도는 말에도 리듬감과 표현력이 넘칩니다. 특히 '거시기'는 화자와 청자가 서로의 마음을 잘 알고 있을 때 굳이 길게 말하지 않아도 통하는 공동체적 정서가 담긴 표현입니다."
+        },
+        quizzes: [
+          { q: "전라도에서 '매우 / 엄청나게'를 실감 나게 이르는 말은?", options: ["허벌나게", "단디", "억수로", "폭싹"], answer: 0, exp: "'허벌나게'는 양이나 정도가 아주 많을 때 쓰는 전라도 방언입니다." },
+          { q: "전라도에서 '정말 / 진짜로'를 뜻하는 말은?", options: ["참말로", "그드래요", "어떻능교", "그려유"], answer: 0, exp: "'참말로'는 '참말로 그러냐?'처럼 강조하거나 공감할 때 씁니다." },
+          { q: "상황에 따라 이름이나 표현을 대신하는 전라도 만능 단어는?", options: ["거시기", "하르방", "감재", "솔"], answer: 0, exp: "'거시기'는 서로의 맥락 속에서 통하는 전라도 대표 표현입니다." }
+        ]
+      },
+      jeju: {
+        name: "제주도",
+        badge: "제주 방언",
+        desc: "유네스코가 소멸 위기 언어로 지정할 만큼 독자적인 어휘와 문법 체계를 가진 아름다운 섬의 말입니다.",
+        words: [
+          { standard: "어서 오세요", dialect: "혼저 옵서예", meaning: "제주도를 대표하는 따뜻하고 정중한 환영 인사입니다." },
+          { standard: "정말 / 수고하셨습니다", dialect: "폭싹 속았수다", meaning: "'매우 수고하셨습니다'라는 뜻의 아름다운 제주어입니다." },
+          { standard: "할아버지", dialect: "하르방", meaning: "돌하르방처럼 할아버지를 이르는 제주어입니다." },
+          { standard: "할머니", dialect: "할망", meaning: "할머니 또는 여신을 친근하게 부르는 말입니다." },
+          { standard: "감귤 / 귤", dialect: "미깡 / 귤", meaning: "제주의 대표 특산물 귤을 부르는 표현입니다." }
+        ],
+        origin: {
+          title: "중세 국어 '아래아(ㆍ)'가 숨 쉬는 보물섬의 언어",
+          content: "육지와 바다로 떨어져 있어 오랜 세월 고립되었던 덕분에 제주어는 중세 국어의 모음인 '아래아(ㆍ)'와 옛 어휘를 생생하게 간직하고 있습니다. 표준어 사용자에게는 낯설게 들리지만, 그 속에는 거친 바람과 화산섬을 일구며 살아온 제주 사람들의 지혜가 녹아 있습니다."
+        },
+        quizzes: [
+          { q: "제주어 '폭싹 속았수다'의 표준어 뜻으로 알맞은 것은?", options: ["매우 수고하셨습니다", "완전히 속았습니다", "어서 오세요", "잘 자요"], answer: 0, exp: "제주어 '속다'는 '수고하다, 애쓰다'라는 뜻입니다." },
+          { q: "제주어에서 '어서 오세요'를 뜻하는 인사말은?", options: ["혼저 옵서예", "어서 오셔유", "오시래요", "어떻능교"], answer: 0, exp: "'혼저 옵서예'는 '빨리 오세요, 어서 오세요'라는 제주 대표 인사말입니다." },
+          { q: "제주어에서 '할아버지'를 뜻하는 말은?", options: ["하르방", "할망", "얼라", "머스마"], answer: 0, exp: "'하르방'은 할아버지, '할망'은 할머니를 뜻합니다." }
+        ]
+      },
+      hwanghae: {
+        name: "황해도",
+        badge: "중부·서북 방언",
+        desc: "경기도와 평안도 사이에 위치해 중부 방언의 부드러움과 서북 방언의 힘 있는 억양이 조화를 이룹니다.",
+        words: [
+          { standard: "감자", dialect: "지실", meaning: "황해도와 평안도 등지에서 감자를 이르는 말입니다." },
+          { standard: "그렇지요?", dialect: "그럽지?", meaning: "상대의 동의를 구할 때 쓰는 소박한 표현입니다." },
+          { standard: "부엌", dialect: "정지", meaning: "밥을 짓고 음식을 만드는 부엌을 가리킵니다." },
+          { standard: "옥수수", dialect: "강냉이", meaning: "북한 및 중부 전역에서 쓰이는 옥수수의 다른 말입니다." },
+          { standard: "아기", dialect: "아지", meaning: "어린아이를 귀엽게 부르는 말입니다." }
+        ],
+        origin: {
+          title: "중부와 서북을 잇는 다리 역할을 한 언어",
+          content: "황해도는 한반도 중서부에 자리해 남쪽으로는 경기도, 북쪽으로는 평안도와 맞닿아 있습니다. 그래서 어휘는 경기도와 비슷한 점이 많으면서도, 말끝을 다부지게 맺는 억양은 평안도의 영향을 받아 독특한 매력을 띱니다."
+        },
+        quizzes: [
+          { q: "황해도에서 '감자'를 뜻하는 방언은?", options: ["지실", "감재", "솔", "정구지"], answer: 0, exp: "'지실'은 황해도와 평안도 지역에서 감자를 부르는 말입니다." },
+          { q: "황해도에서 '부엌'을 이르는 말은?", options: ["정지", "안방", "마루", "곳간"], answer: 0, exp: "'정지'는 부엌을 가리키는 대표적인 방언입니다." },
+          { q: "황해도에서 '어린아이'를 귀엽게 부르는 말은?", options: ["아지", "하르방", "가시나", "얼라"], answer: 0, exp: "'아지'는 어린아이를 귀엽게 부르는 표현입니다." }
+        ]
+      },
+      pyeongan: {
+        name: "평안도",
+        badge: "서북 방언",
+        desc: "구개음화(예: 디->지)가 적게 일어나 옛 소리 형태가 남아 있으며, 시원하고 당당한 어조가 특징입니다.",
+        words: [
+          { standard: "일없다 (괜찮다)", dialect: "일없소", meaning: "걱정할 일이나 문제될 것이 없다는 뜻입니다." },
+          { standard: "감자", dialect: "지실", meaning: "평안도에서 감자를 부르는 대표적인 방언입니다." },
+          { standard: "어머니", dialect: "오마니", meaning: "어머니를 정겹게 부르는 서북 방언입니다." },
+          { standard: "가까이", dialect: "가까이 / 곁에", meaning: "거리나 사이가 가깝음을 뜻합니다." },
+          { standard: "많이", dialect: "많이 / 잔뜩", meaning: "수량이 넉넉함을 표현합니다." }
+        ],
+        origin: {
+          title: "옛말의 소리를 품은 당당하고 정겨운 말투",
+          content: "평안도 방언은 표준어에서 '지, 치'로 바뀐 소리를 옛날처럼 '디, 티'로 발음하는 경향(구개음화 미적용)이 남아 있어 학술적으로도 매우 중요합니다. '일없다'처럼 걱정 말고 안심하라는 뜻의 말에서 대범한 기질을 엿볼 수 있습니다."
+        },
+        quizzes: [
+          { q: "평안도에서 '괜찮다, 문제없다'를 뜻하는 말은?", options: ["일없소", "단디", "그려유", "혼저"], answer: 0, exp: "'일없소'는 아무 일도 없으니 걱정 말라는 뜻입니다." },
+          { q: "평안도에서 '어머니'를 정겹게 부르는 방언은?", options: ["오마니", "할망", "아지", "정지"], answer: 0, exp: "'오마니'는 평안도 등 서북 지역에서 어머니를 부르는 말입니다." },
+          { q: "평안도와 황해도에서 '감자'를 뜻하는 말은?", options: ["지실", "감재", "솔", "옥수시"], answer: 0, exp: "'지실'은 감자를 가리키는 서북 방언입니다." }
+        ]
+      },
+      hamgyeong: {
+        name: "함경도",
+        badge: "동북 방언",
+        desc: "경상도처럼 말의 높낮이(성조)가 살아 있으며, 억세지만 진솔하고 구수한 '~메', '~다' 어미가 특징입니다.",
+        words: [
+          { standard: "감자", dialect: "감재 / 북감재", meaning: "함경도 산간에서 재배되는 감자를 가리킵니다." },
+          { standard: "그렇다 / 그래", dialect: "그렇디 / 그래메", meaning: "사실을 확인하거나 답할 때 쓰는 동북 어미입니다." },
+          { standard: "옥수수", dialect: "강냉이", meaning: "함경도에서도 널리 쓰이는 옥수수 방언입니다." },
+          { standard: "부추", dialect: "염지 / 솔", meaning: "일부 동북 지역에서 부추를 이르는 말입니다." },
+          { standard: "어머니", dialect: "오마니 / 에미", meaning: "어머니를 친근하게 부르는 표현입니다." }
+        ],
+        origin: {
+          title: "북방의 바람을 닮은 힘차고 진솔한 억양",
+          content: "함경도 방언은 경상도 방언과 마찬가지로 중세 국어의 성조(높낮이)를 간직하고 있습니다. 지리적으로는 멀리 떨어져 있지만, 두 지역 모두 한반도 동쪽 산악·해안 축에 있어 비슷한 언어적 특징이 남아 있다는 점이 무척 흥미롭습니다."
+        },
+        quizzes: [
+          { q: "함경도 방언이 경상도 방언과 공통으로 간직한 언어적 특징은?", options: ["말의 높낮이(성조)", "~유 어미", "아래아(ㆍ)만 사용", "외래어만 사용"], answer: 0, exp: "함경도(동북)와 경상도(동남) 방언은 모두 중세 국어의 성조 흔적을 간직하고 있습니다." },
+          { q: "함경도에서 '옥수수'를 흔히 부르는 말은?", options: ["강냉이", "지실", "정구지", "감재"], answer: 0, exp: "'강냉이'는 함경도 등지에서 옥수수를 부르는 대표적인 말입니다." },
+          { q: "함경도 일부 지역에서 '부추'를 가리키는 방언은?", options: ["염지", "하르방", "얼라", "거시기"], answer: 0, exp: "일부 동북 지역에서는 부추를 '염지' 또는 '솔'이라고 부릅니다." }
+        ]
+      }
+    };
+
+    // 상태 변수
+    let currentRegion = "gyeonggi";
+    let currentTab = "compare";
+    let currentQuizIndex = 0;
+    let quizScore = 0;
+    let quizAnsweredMap = {}; // 문제별 정답 선택 여부 저장
+
+    // DOM 요소 캐싱
+    const quickButtonsEl = document.getElementById("quickButtons");
+    const regionBadgeEl = document.getElementById("regionBadge");
+    const regionTitleEl = document.getElementById("regionTitle");
+    const regionDescEl = document.getElementById("regionDesc");
+    const panelCompareEl = document.getElementById("panel-compare");
+    const panelOriginEl = document.getElementById("panel-origin");
+    const quizProgressEl = document.getElementById("quizProgress");
+    const quizScoreBadgeEl = document.getElementById("quizScoreBadge");
+    const quizQuestionEl = document.getElementById("quizQuestion");
+    const quizOptionsEl = document.getElementById("quizOptions");
+    const quizFeedbackEl = document.getElementById("quizFeedback");
+    const btnPrevQuiz = document.getElementById("btnPrevQuiz");
+    const btnNextQuiz = document.getElementById("btnNextQuiz");
+    const btnResetQuiz = document.getElementById("btnResetQuiz");
+
+    // 빠른 선택 버튼 생성
+    function renderQuickButtons() {
+      quickButtonsEl.innerHTML = "";
+      Object.keys(dialectData).forEach((key) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = dialectData[key].name;
+        btn.dataset.region = key;
+        btn.className = "quick-btn px-2.5 py-1 rounded-full text-xs font-medium border transition-all duration-200";
+        btn.addEventListener("click", () => selectRegion(key));
+        quickButtonsEl.appendChild(btn);
+      });
+    }
+
+    // 지역 선택 및 화면 업데이트
+    function selectRegion(regionKey) {
+      if (!dialectData[regionKey]) return;
+      currentRegion = regionKey;
+      currentQuizIndex = 0;
+      quizScore = 0;
+      quizAnsweredMap = {};
+
+      const data = dialectData[regionKey];
+
+      // 지도 활성화 표시 업데이트
+      document.querySelectorAll(".region-group").forEach((g) => {
+        const isActive = g.dataset.region === regionKey;
+        g.classList.toggle("active", isActive);
+        if (isActive && g.parentNode) {
+          g.parentNode.appendChild(g); // 선택된 지역이 항상 맨 위로 올라오게 처리
+        }
+      });
+
+      // 빠른 버튼 활성화 표시 업데이트
+      document.querySelectorAll(".quick-btn").forEach((btn) => {
+        const isActive = btn.dataset.region === regionKey;
+        btn.className = isActive
+          ? "quick-btn px-2.5 py-1 rounded-full text-xs font-semibold border border-[#2c5282] bg-[#2c5282] text-white transition-all duration-200"
+          : "quick-btn px-2.5 py-1 rounded-full text-xs font-medium border border-stone-200 bg-white text-stone-600 hover:border-[#2c5282] hover:text-[#2c5282] transition-all duration-200";
+      });
+
+      // 헤더 텍스트 업데이트
+      regionBadgeEl.textContent = data.badge;
+      regionTitleEl.textContent = `${data.name} 방언`;
+      regionDescEl.textContent = data.desc;
+
+      // 표준어 vs 방언 카드 5개 렌더링
+      panelCompareEl.innerHTML = data.words.map((item, idx) => `
+        <div class="bg-stone-50/90 border border-stone-200/80 rounded-2xl p-4 hover:border-[#2c5282]/40 transition-colors">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-[#e6eef7] text-[#2c5282] text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+              <span class="text-sm font-bold text-slate-800">${item.dialect}</span>
+            </div>
+            <span class="text-xs font-medium text-stone-600 bg-white border border-stone-200 px-2.5 py-0.5 rounded-full">
+              표준어: ${item.standard}
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-stone-600 pl-7 leading-relaxed">${item.meaning}</p>
+        </div>
+      `).join("");
+
+      // 유래 렌더링
+      panelOriginEl.innerHTML = `
+        <div class="bg-gradient-to-br from-[#f0f5f9] to-[#f8f5ee] border border-stone-200/80 rounded-2xl p-5 sm:p-6">
+          <h3 class="font-serif-kr text-lg font-bold text-slate-800 mb-3">${data.origin.title}</h3>
+          <p class="text-sm sm:text-[15px] text-stone-700 leading-relaxed whitespace-pre-line">${data.origin.content}</p>
+        </div>
+      `;
+
+      // 퀴즈 렌더링
+      renderQuiz();
+
+      // 애니메이션 재실행
+      triggerPanelAnimation();
+    }
+
+    // 탭 전환
+    function switchTab(tabKey) {
+      currentTab = tabKey;
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabKey;
+        btn.className = active
+          ? "tab-btn flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 bg-white text-[#2c5282] shadow-sm"
+          : "tab-btn flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 text-stone-500 hover:text-stone-800";
+      });
+
+      document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.add("hidden");
+      });
+
+      const activePanel = document.getElementById(`panel-${tabKey}`);
+      if (activePanel) {
+        activePanel.classList.remove("hidden");
+        triggerPanelAnimation();
+      }
+    }
+
+    // 부드러운 페이드+슬라이드 애니메이션 재실행
+    function triggerPanelAnimation() {
+      const activePanel = document.getElementById(`panel-${currentTab}`);
+      if (!activePanel) return;
+      activePanel.classList.remove("animate-panel");
+      void activePanel.offsetWidth; // 리플로우 유도
+      activePanel.classList.add("animate-panel");
+    }
+
+    // 현재 퀴즈 문제 렌더링
+    function renderQuiz() {
+      const quizzes = dialectData[currentRegion].quizzes;
+      const q = quizzes[currentQuizIndex];
+      const answeredChoice = quizAnsweredMap[currentQuizIndex];
+
+      quizProgressEl.textContent = `문제 ${currentQuizIndex + 1} / ${quizzes.length}`;
+      quizScoreBadgeEl.textContent = `현재 점수: ${quizScore} / ${quizzes.length}`;
+      quizQuestionEl.textContent = q.q;
+
+      quizOptionsEl.innerHTML = "";
+      q.options.forEach((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `${idx + 1}. ${opt}`;
+        btn.className = "w-full text-left px-4 py-3 rounded-xl border border-stone-200 bg-white text-sm font-medium text-slate-700 hover:border-[#2c5282] hover:bg-[#f0f5f9] transition-all duration-200";
+
+        if (answeredChoice !== undefined) {
+          btn.disabled = true;
+          if (idx === q.answer) {
+            btn.className = "w-full text-left px-4 py-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-sm font-bold text-emerald-800";
+          } else if (idx === answeredChoice) {
+            btn.className = "w-full text-left px-4 py-3 rounded-xl border-2 border-rose-400 bg-rose-50 text-sm font-bold text-rose-800";
+          } else {
+            btn.className = "w-full text-left px-4 py-3 rounded-xl border border-stone-200 bg-stone-50 text-sm font-medium text-stone-400";
+          }
+        } else {
+          btn.addEventListener("click", () => checkAnswer(idx));
+        }
+        quizOptionsEl.appendChild(btn);
+      });
+
+      // 피드백 표시
+      if (answeredChoice !== undefined) {
+        const isCorrect = answeredChoice === q.answer;
+        quizFeedbackEl.className = isCorrect
+          ? "mt-4 p-4 rounded-xl text-sm leading-relaxed bg-emerald-50 border border-emerald-200 text-emerald-900 animate-pop"
+          : "mt-4 p-4 rounded-xl text-sm leading-relaxed bg-rose-50 border border-rose-200 text-rose-900 animate-pop";
+        quizFeedbackEl.innerHTML = `<strong>${isCorrect ? "정답입니다!" : "아쉬워요, 오답입니다."}</strong><br/>${q.exp}`;
+      } else {
+        quizFeedbackEl.className = "hidden";
+        quizFeedbackEl.innerHTML = "";
+      }
+
+      btnPrevQuiz.disabled = currentQuizIndex === 0;
+      btnNextQuiz.disabled = currentQuizIndex === quizzes.length - 1;
+    }
+
+    // 퀴즈 정답 체크
+    function checkAnswer(selectedIdx) {
+      if (quizAnsweredMap[currentQuizIndex] !== undefined) return;
+      const q = dialectData[currentRegion].quizzes[currentQuizIndex];
+      quizAnsweredMap[currentQuizIndex] = selectedIdx;
+      if (selectedIdx === q.answer) {
+        quizScore += 1;
+      }
+      renderQuiz();
+    }
+
+    // 이전/다음/리셋 퀴즈
+    function prevQuiz() {
+      if (currentQuizIndex > 0) {
+        currentQuizIndex -= 1;
+        renderQuiz();
+      }
+    }
+
+    function nextQuiz() {
+      const len = dialectData[currentRegion].quizzes.length;
+      if (currentQuizIndex < len - 1) {
+        currentQuizIndex += 1;
+        renderQuiz();
+      }
+    }
+
+    function resetQuiz() {
+      currentQuizIndex = 0;
+      quizScore = 0;
+      quizAnsweredMap = {};
+      renderQuiz();
+    }
+
+    // 안전한 이벤트 바인딩 및 초기화
+    document.addEventListener("DOMContentLoaded", () => {
+      // 지도 클릭 및 키보드 접근성 + 마우스 호버 시 맨 위로 돌출
+      document.querySelectorAll(".region-group").forEach((group) => {
+        const key = group.dataset.region;
+        group.addEventListener("mouseenter", () => {
+          if (group.parentNode) {
+            group.parentNode.appendChild(group);
+          }
+        });
+        group.addEventListener("click", () => selectRegion(key));
+        group.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectRegion(key);
+          }
+        });
+      });
+
+      // 탭 버튼 클릭
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      // 퀴즈 버튼 클릭
+      btnPrevQuiz.addEventListener("click", prevQuiz);
+      btnNextQuiz.addEventListener("click", nextQuiz);
+      btnResetQuiz.addEventListener("click", resetQuiz);
+
+      // 초기 렌더링
+      renderQuickButtons();
+      selectRegion("gyeonggi");
+    });
+  </script>
+</body>
+</html>
